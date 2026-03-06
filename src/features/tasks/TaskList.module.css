@@ -161,3 +161,21 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
 }
+
+
+/* ===== Mobile styles ===== */
+@media (max-width: 768px) {
+  .header {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .title {
+    font-size: var(--font-size-xl);
+  }
+
+  .tableWrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

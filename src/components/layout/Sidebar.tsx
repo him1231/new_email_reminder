@@ -13,42 +13,67 @@ const NAV_ITEMS = [
   { to: '/email-queue', label: 'Email Queue', icon: '📤' },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
   const { user } = useAuth();
 
   return (
-    <aside className={styles.sidebar}>
-      <div className={styles.header}>
-        <span className={styles.logo}>📧</span>
-        <span className={styles.appName}>Email Reminder</span>
-      </div>
+    <>
+      {/* Mobile overlay/backdrop */}
+      {isOpen && (
+        <div
+          className={styles.overlay}
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
 
-      <nav className={styles.nav} aria-label="Main navigation">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              [styles.navItem, isActive ? styles.navItemActive : ''].join(' ')
-            }
+      <aside className={`${styles.sidebar} ${isOpen ? styles.sidebarOpen : ''}`}>
+        <div className={styles.header}>
+          <span className={styles.logo}>📧</span>
+          <span className={styles.appName}>Email Reminder</span>
+          {/* Close button — mobile only */}
+          <button
+            className={styles.closeBtn}
+            onClick={onClose}
+            aria-label="Close menu"
           >
-            <span className={styles.navIcon} aria-hidden="true">{item.icon}</span>
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
+            ✕
+          </button>
+        </div>
 
-      <div className={styles.footer}>
-        {user?.email && (
-          <p className={styles.userEmail} title={user.email}>{user.email}</p>
-        )}
-        <button
-          className={styles.signOutBtn}
-          onClick={() => signOut(auth)}
-        >
-          Sign out
-        </button>
-      </div>
-    </aside>
+        <nav className={styles.nav} aria-label="Main navigation">
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={onClose}
+              className={({ isActive }) =>
+                [styles.navItem, isActive ? styles.navItemActive : ''].join(' ')
+              }
+            >
+              <span className={styles.navIcon} aria-hidden="true">{item.icon}</span>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className={styles.footer}>
+          {user?.email && (
+            <p className={styles.userEmail} title={user.email}>{user.email}</p>
+          )}
+          <button
+            className={styles.signOutBtn}
+            onClick={() => signOut(auth)}
+          >
+            Sign out
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }
