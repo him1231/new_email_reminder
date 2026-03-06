@@ -1,0 +1,44 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: only signed-in users whose email is in the admins allowlist
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+    }
+
+    // admins collection: readable by any authenticated user (needed for the
+    // allowlist check in the client AuthGuard), but only writable by existing admins.
+    match /admins/{email} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // All feature collections: admin-only
+    match /staffGroups/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /staff/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /groupTasks/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /emailTemplates/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /rules/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /emailQueue/{id} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
