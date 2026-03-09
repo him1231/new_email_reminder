@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { getGroupTasks, deleteGroupTask } from '@/services/firestore/tasks';
 import { getStaffGroups } from '@/services/firestore/staffGroups';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import type { GroupTask } from '@/types/task';
 import type { StaffGroup } from '@/types/staffGroup';
 import styles from './TaskList.module.css';
@@ -20,6 +22,8 @@ export function TaskList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     Promise.all([getGroupTasks(), getStaffGroups()])
@@ -29,19 +33,28 @@ export function TaskList() {
   }, []);
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this task?')) return;
     setDeletingId(id);
     try {
       await deleteGroupTask(id);
       setTasks((prev) => prev.filter((t) => t.id !== id));
+      toast.success('Task deleted');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      const msg = err instanceof Error ? err.message : 'Delete failed';
+      toast.error(msg);
+      setError(msg);
     } finally {
       setDeletingId(null);
     }
   }
 
   if (loading) return <div className={styles.page}><div className={styles.spinner} /></div>;
+
+  const filteredTasks = search.trim()
+    ? tasks.filter((t) =>
+        t.name.toLowerCase().includes(search.toLowerCase()) ||
+        (groups.find((g) => g.id === t.staffGroupId)?.name ?? '').toLowerCase().includes(search.toLowerCase())
+      )
+    : tasks;
 
   return (
     <div className={styles.page}>
@@ -51,6 +64,17 @@ export function TaskList() {
       </header>
 
       {error && <p className={styles.errorBanner}>{error}</p>}
+
+      <div className={styles.searchBar}>
+        <input
+          type="search"
+          className={styles.searchInput}
+          placeholder="Search by task name or group…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search tasks"
+        />
+      </div>
 
       {tasks.length === 0 ? (
         <div className={styles.empty}>
@@ -70,7 +94,7 @@ export function TaskList() {
               </tr>
             </thead>
             <tbody>
-              {tasks.map((task) => {
+              {filteredTasks.map((task) => {
                 const group = groups.find((g) => g.id === task.staffGroupId);
                 return (
                   <tr key={task.id}>
@@ -83,11 +107,12 @@ export function TaskList() {
                       </span>
                     </td>
                     <td className={styles.actions}>
-                      <Link to={`/tasks/${task.id}/edit`} className={styles.editBtn}>Edit</Link>
+                      <Link to={`/tasks/${task.id}/edit`} className={styles.editBtn} aria-label={`Edit task ${task.name}`}>Edit</Link>
                       <button
                         className={styles.deleteBtn}
-                        onClick={() => handleDelete(task.id)}
+                        onClick={() => setConfirmDeleteId(task.id)}
                         disabled={deletingId === task.id}
+                        aria-label={`Delete task ${task.name}`}
                       >
                         {deletingId === task.id ? '…' : 'Delete'}
                       </button>
@@ -99,6 +124,14 @@ export function TaskList() {
           </table>
         </div>
       )}
+      <ConfirmModal
+        open={confirmDeleteId !== null}
+        title="Delete Task"
+        message="Are you sure you want to delete this task? This action cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={() => { const id = confirmDeleteId!; setConfirmDeleteId(null); handleDelete(id); }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

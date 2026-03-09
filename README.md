@@ -23,11 +23,13 @@ A staff deadline alert system — an admin single-page application built with **
 | Forms | Formik + Yup |
 | WYSIWYG | TipTap |
 | Picklists | react-select |
+| Toasts | react-hot-toast |
 | Database | Firebase Firestore |
 | Auth | Firebase Auth (Google Sign-In, allowlist-gated) |
-| Email | Gmail SMTP via Nodemailer |
+| Email | Gmail SMTP via Nodemailer + isomorphic-dompurify |
 | Scheduling | GitHub Actions cron (`0 8 * * *` UTC) |
 | Hosting | GitHub Pages (`gh-pages` branch) |
+| Tests | Vitest + Testing Library |
 
 ---
 
@@ -36,22 +38,26 @@ A staff deadline alert system — an admin single-page application built with **
 ```
 new_email_reminder/
 ├── plans/                         ← All planning documents (see below)
-│   └── email-reminder-app.plan.md
+│   ├── email-reminder-app.plan.md
+│   ├── comprehensive-improvements.plan.md
+│   └── audit-log-decision.md
 ├── scripts/                       ← GitHub Actions cron email sender
 │   ├── send-emails.ts
 │   ├── package.json
 │   └── tsconfig.json
 ├── src/
 │   ├── components/
-│   │   └── layout/                ← Sidebar, PageLayout
+│   │   ├── layout/                ← Sidebar, PageLayout
+│   │   ├── ConfirmModal.tsx       ← Accessible <dialog>-based confirm modal
+│   │   └── ErrorBoundary.tsx      ← React error boundary with fallback UI
 │   ├── features/
 │   │   ├── auth/                  ← LoginPage, AuthGuard
 │   │   ├── staff/                 ← Staff CRUD
 │   │   ├── staffGroups/           ← Staff Group CRUD (tree hierarchy)
 │   │   ├── tasks/                 ← Group Task CRUD
 │   │   ├── templates/             ← Email Template CRUD (WYSIWYG)
-│   │   ├── rules/                 ← Rule CRUD
-│   │   └── emailQueue/            ← Email Queue viewer
+│   │   ├── rules/                 ← Rule CRUD (with isEnabled toggle)
+│   │   └── emailQueue/            ← Email Queue viewer (retry / cancel all)
 │   ├── hooks/
 │   │   └── useAuth.ts
 │   ├── services/
@@ -61,12 +67,12 @@ new_email_reminder/
 │   └── utils/
 │       ├── dueDateUtils.ts        ← calculateDependDueDate()
 │       ├── ruleEngine.ts          ← evaluateRules() — core scheduling logic
-│       └── placeholders.ts        ← Template placeholder definitions
+│       └── placeholders.ts        ← Template placeholder definitions + VALID_PLACEHOLDER_KEYS
 ├── .github/
 │   ├── agents/                    ← AI agent definitions
 │   └── workflows/
-│       ├── deploy.yml             ← Build + deploy to GitHub Pages
-│       └── send-emails.yml        ← Daily cron email sender
+│       ├── deploy.yml             ← Run tests → Build → Deploy to GitHub Pages
+│       └── send-emails.yml        ← Daily cron email sender (with job summary)
 ├── firestore.rules
 ├── CLAUDE.md                      ← AI/agent conventions for this project
 ├── .env.example                   ← Required environment variables
@@ -82,6 +88,8 @@ new_email_reminder/
 This ensures AI agents and team members can find context for past decisions, understand the architecture, and continue development consistently.
 
 - [`plans/email-reminder-app.plan.md`](./plans/email-reminder-app.plan.md) — Initial full plan: architecture decisions, feature spec, implementation steps, alternatives considered, and definition of done.
+- [`plans/comprehensive-improvements.plan.md`](./plans/comprehensive-improvements.plan.md) — MAGI-reviewed improvement plan covering security hardening, architecture resilience, operational reliability, UX quality, and testing (all milestones complete).
+- [`plans/audit-log-decision.md`](./plans/audit-log-decision.md) — Decision record: why full audit logging was deferred and how to add it later.
 
 When adding a new feature or significant change, create a new plan file in `plans/` following the same structure before starting implementation. Reference it in your PRs.
 
@@ -130,8 +138,9 @@ In the Firebase Console, create a document in the `admins` Firestore collection:
 ## Deployment
 
 Deployment is automated. On every push to `main`, GitHub Actions:
-1. Builds the app (`npm run build`)
-2. Deploys `dist/` to the `gh-pages` branch
+1. Runs all tests (`npm test -- --run`) — build is blocked if any test fails
+2. Builds the app (`npm run build`)
+3. Deploys `dist/` to the `gh-pages` branch
 
 The live app is served at: `https://<owner>.github.io/new_email_reminder/`
 
@@ -158,9 +167,14 @@ Add these in **Repository Settings → Secrets and variables → Actions**:
 The cron job runs daily at **08:00 UTC** via `.github/workflows/send-emails.yml`.
 
 It:
-1. Reads all `pending` documents in `emailQueue` where `scheduledFor <= now`
-2. Sends each via Gmail SMTP (Nodemailer)
-3. Updates each document to `sent` (with `sentAt`) or `failed` (with `error`)
+1. Cleans up any `claiming` documents stuck for > 10 minutes (crash recovery)
+2. Reads all `pending` documents in `emailQueue` where `scheduledFor <= now`
+3. Atomically claims each entry (`pending → claiming`) to prevent duplicate sends across concurrent runs
+4. Resolves `{{days_until_due}}` at send time (not at queue generation time)
+5. Sanitizes HTML with DOMPurify before sending
+6. Sends each via Gmail SMTP (Nodemailer) with up to **3 retry attempts** (exponential backoff: 2s → 4s → 8s)
+7. Updates each document to `sent` (with `sentAt`) or `failed` (with `error`)
+8. Posts a send/fail summary to the GitHub Actions job summary page
 
 You can also trigger it manually: **GitHub → Actions → Send Emails → Run workflow**.
 
@@ -188,10 +202,14 @@ firebase deploy --only firestore:rules
 ## Running Tests
 
 ```bash
-npm test
+npm test          # watch mode
+npm test -- --run # run once (CI)
 ```
 
-Tests use Vitest. Business logic utilities (`dueDateUtils`, `ruleEngine`, `placeholders`) are unit-tested as pure functions.
+Tests use **Vitest + Testing Library**. Coverage includes:
+
+- **Unit tests** — `dueDateUtils`, `ruleEngine` (isEnabled flag, unknown dateField handling, `days_until_due` rendering), `placeholders`
+- **Component tests** — `AuthGuard`, `RuleList`, `EmailQueuePage`
 
 ---
 

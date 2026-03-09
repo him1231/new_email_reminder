@@ -1,22 +1,48 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthGuard } from './features/auth/AuthGuard';
 import { PageLayout } from './components/layout/PageLayout';
 import { LoginPage } from './features/auth/LoginPage';
-import { StaffGroupList } from './features/staffGroups/StaffGroupList';
-import { StaffGroupForm } from './features/staffGroups/StaffGroupForm';
-import { StaffList } from './features/staff/StaffList';
-import { StaffForm } from './features/staff/StaffForm';
-import { TaskList } from './features/tasks/TaskList';
-import { TaskForm } from './features/tasks/TaskForm';
-import { TemplateList } from './features/templates/TemplateList';
-import { TemplateForm } from './features/templates/TemplateForm';
-import { RuleList } from './features/rules/RuleList';
-import { RuleForm } from './features/rules/RuleForm';
-import { EmailQueuePage } from './features/emailQueue/EmailQueuePage';
+
+// Lazy-loaded page components — keeps the initial bundle small
+const StaffGroupList = lazy(() =>
+  import('./features/staffGroups/StaffGroupList').then((m) => ({ default: m.StaffGroupList }))
+);
+const StaffGroupForm = lazy(() =>
+  import('./features/staffGroups/StaffGroupForm').then((m) => ({ default: m.StaffGroupForm }))
+);
+const StaffList = lazy(() =>
+  import('./features/staff/StaffList').then((m) => ({ default: m.StaffList }))
+);
+const StaffForm = lazy(() =>
+  import('./features/staff/StaffForm').then((m) => ({ default: m.StaffForm }))
+);
+const TaskList = lazy(() =>
+  import('./features/tasks/TaskList').then((m) => ({ default: m.TaskList }))
+);
+const TaskForm = lazy(() =>
+  import('./features/tasks/TaskForm').then((m) => ({ default: m.TaskForm }))
+);
+const TemplateList = lazy(() =>
+  import('./features/templates/TemplateList').then((m) => ({ default: m.TemplateList }))
+);
+const TemplateForm = lazy(() =>
+  import('./features/templates/TemplateForm').then((m) => ({ default: m.TemplateForm }))
+);
+const RuleList = lazy(() =>
+  import('./features/rules/RuleList').then((m) => ({ default: m.RuleList }))
+);
+const RuleForm = lazy(() =>
+  import('./features/rules/RuleForm').then((m) => ({ default: m.RuleForm }))
+);
+const EmailQueuePage = lazy(() =>
+  import('./features/emailQueue/EmailQueuePage').then((m) => ({ default: m.EmailQueuePage }))
+);
 
 export function AppRouter() {
   return (
-    <Routes>
+    <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}><div style={{ width: 28, height: 28, border: '3px solid #e5e7eb', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} /></div>}>
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<AuthGuard />}>
@@ -59,5 +85,6 @@ export function AppRouter() {
         </Route>
       </Route>
     </Routes>
+    </Suspense>
   );
 }

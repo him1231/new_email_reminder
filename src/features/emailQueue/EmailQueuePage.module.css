@@ -125,6 +125,34 @@
 .cancelBtn:hover:not(:disabled) { background: var(--color-danger-light); }
 .cancelBtn:disabled { opacity: 0.5; }
 
+.retryBtn {
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  transition: background var(--transition-fast);
+}
+.retryBtn:hover:not(:disabled) { background: var(--color-primary-light); }
+.retryBtn:disabled { opacity: 0.5; }
+
+.cancelAllBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  transition: background var(--transition-fast);
+}
+.cancelAllBtn:hover:not(:disabled) { background: var(--color-danger-light); }
+.cancelAllBtn:disabled { opacity: 0.5; }
+
 /* ===== Mobile styles ===== */
 @media (max-width: 768px) {
   .header {

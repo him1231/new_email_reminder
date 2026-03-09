@@ -2,6 +2,7 @@ import { Timestamp } from 'firebase/firestore';
 import type { Rule } from '@/types/rule';
 import type { Staff } from '@/types/staff';
 import type { GroupTask } from '@/types/task';
+import { STAFF_DATE_FIELDS } from '@/types/task';
 import type { EmailTemplate } from '@/types/template';
 import type { EmailQueueEntry, EmailStatus } from '@/types/emailQueue';
 import { calculateDependDueDate, formatDateDisplay, formatDateISO } from './dueDateUtils';
@@ -29,12 +30,23 @@ export function evaluateRules(input: RuleEngineInput): Array<{
   const results: Array<{ entry: Omit<EmailQueueEntry, 'id'>; deterministicId: string }> = [];
 
   for (const rule of rules) {
+    // Skip disabled rules
+    if (rule.isEnabled === false) continue;
+
     const template = templates.find((t) => t.id === rule.templateId);
-    if (!template) continue;
+    if (!template) {
+      console.warn(`[ruleEngine] Rule "${rule.id}" (${rule.name}) skipped: template "${rule.templateId}" not found.`);
+      continue;
+    }
 
     if (rule.trigger === 'staff') {
       const targetStaff =
         rule.targetId === 'all' ? staff : staff.filter((s) => s.id === rule.targetId);
+
+      if (targetStaff.length === 0) {
+        console.warn(`[ruleEngine] Rule "${rule.id}" (${rule.name}) skipped: no matching staff for targetId "${rule.targetId}".`);
+        continue;
+      }
 
       for (const member of targetStaff) {
         const baseDate = getStaffDateField(member, rule.dateField);
@@ -67,9 +79,19 @@ export function evaluateRules(input: RuleEngineInput): Array<{
       const targetTasks =
         rule.targetId === 'all' ? tasks : tasks.filter((t) => t.id === rule.targetId);
 
+      if (targetTasks.length === 0) {
+        console.warn(`[ruleEngine] Rule "${rule.id}" (${rule.name}) skipped: no matching tasks for targetId "${rule.targetId}".`);
+        continue;
+      }
+
       for (const task of targetTasks) {
         // Resolve which staff belong to this task's group
         const groupMembers = staff.filter((s) => s.groupIds.includes(task.staffGroupId));
+
+        if (groupMembers.length === 0) {
+          console.warn(`[ruleEngine] Rule "${rule.id}" (${rule.name}), task "${task.id}": no staff members in group "${task.staffGroupId}".`);
+          continue;
+        }
 
         for (const member of groupMembers) {
           const taskDueDate = resolveTaskDueDate(task, member);
@@ -111,11 +133,19 @@ export function evaluateRules(input: RuleEngineInput): Array<{
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/**
+ * Dynamically resolve a date field from a Staff member by field name.
+ * Only fields declared in STAFF_DATE_FIELDS are valid; others produce a warning.
+ */
 function getStaffDateField(member: Staff, field: string): Date | null {
-  if (field === 'contactEffectiveDate' && member.contactEffectiveDate) {
-    return member.contactEffectiveDate.toDate();
+  if (!(STAFF_DATE_FIELDS as readonly string[]).includes(field)) {
+    console.warn(`[ruleEngine] Unknown staff date field "${field}". Valid fields: ${STAFF_DATE_FIELDS.join(', ')}.`);
+    return null;
   }
-  return null;
+  const value = (member as unknown as Record<string, unknown>)[field];
+  if (!value) return null;
+  // All STAFF_DATE_FIELDS are Firestore Timestamp objects
+  return (value as import('firebase/firestore').Timestamp).toDate();
 }
 
 function resolveTaskDueDate(task: GroupTask, member: Staff): Date | null {
@@ -142,20 +172,24 @@ function makeDeterministicId(ruleId: string, recipientKey: string, date: Date): 
   return `${ruleId}__${recipientKey}__${formatDateISO(date)}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
+/**
+ * Build placeholder values for email content substitution.
+ *
+ * NOTE: `days_until_due` is intentionally omitted — it is computed at send time
+ * in `scripts/send-emails.ts` so the value is accurate when the email is delivered.
+ * The `{{days_until_due}}` placeholder will remain as a literal in stored queue entries
+ * until the cron script replaces it.
+ */
 function buildStaffPlaceholders(
   member: Staff,
   taskName: string | undefined,
-  dueDate: Date
+  dueDate: Date,
 ): Record<string, string> {
-  const daysUntilDue = Math.round(
-    (dueDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-  );
   return {
     staff_full_name: member.fullName,
     staff_email: member.email,
     staff_no: String(member.staffNo),
     task_name: taskName ?? '',
     due_date: formatDateDisplay(dueDate),
-    days_until_due: String(daysUntilDue),
   };
 }

@@ -35,5 +35,13 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-        run: npx tsx send-emails.ts
+        run: npx tsx send-emails.ts 2>&1 | tee /tmp/email-run.log; exit ${PIPESTATUS[0]}
         working-directory: scripts
+
+      - name: Write job summary
+        if: always()
+        run: |
+          echo '## Email Sender Run Summary' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat /tmp/email-run.log >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY

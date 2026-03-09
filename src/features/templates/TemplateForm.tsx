@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
@@ -87,8 +88,11 @@ export function TemplateForm() {
         await createEmailTemplate(payload);
       }
       navigate('/templates');
+      toast.success(isEdit ? 'Template updated' : 'Template created');
     } catch (err: unknown) {
-      setFieldError('subject', err instanceof Error ? err.message : 'Save failed');
+      const msg = err instanceof Error ? err.message : 'Save failed';
+      toast.error(msg);
+      setFieldError('subject', msg);
     }
   }
 

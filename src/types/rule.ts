@@ -14,6 +14,8 @@ export interface Rule {
   templateId: string;
   cc?: string;   // comma-separated emails
   bcc?: string;  // comma-separated emails
+  /** When false, the rule is skipped during email generation. Defaults to true. */
+  isEnabled: boolean;
   createdAt: import('firebase/firestore').Timestamp;
   updatedAt: import('firebase/firestore').Timestamp;
 }

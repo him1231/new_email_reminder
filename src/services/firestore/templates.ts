@@ -16,7 +16,7 @@ import type { EmailTemplate, EmailTemplateFormValues } from '@/types/template';
 const COL = 'emailTemplates';
 
 export async function getEmailTemplates(): Promise<EmailTemplate[]> {
-  const q = query(collection(db, COL), orderBy('subject'));
+  const q = query(collection(db, COL), orderBy('updatedAt', 'desc'));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EmailTemplate);
 }

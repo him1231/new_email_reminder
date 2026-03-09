@@ -44,3 +44,27 @@ export async function cancelQueueEntry(id: string): Promise<void> {
     updatedAt: Timestamp.now(),
   });
 }
+
+/**
+ * Reset a failed queue entry to 'pending' so it is retried on the next cron run.
+ * Clears the stored error message.
+ */
+export async function retryQueueEntry(id: string): Promise<void> {
+  await updateDoc(doc(db, COL, id), {
+    status: 'pending',
+    error: null,
+    updatedAt: Timestamp.now(),
+  });
+}
+
+/**
+ * Cancel all entries with the given IDs in parallel.
+ * Used for the "Cancel All Pending" bulk action.
+ */
+export async function cancelAllQueueEntries(ids: string[]): Promise<void> {
+  await Promise.all(
+    ids.map((id) =>
+      updateDoc(doc(db, COL, id), { status: 'cancelled', updatedAt: Timestamp.now() })
+    )
+  );
+}

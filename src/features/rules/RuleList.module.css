@@ -1,4 +1,26 @@
 .page { padding: 0; }
+
+.searchBar {
+  margin-bottom: var(--space-4);
+}
+
+.searchInput {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+}
+
+.searchInput:focus {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 3px var(--color-primary-light);
+}
 .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); }
 .title { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .addBtn { display: inline-flex; align-items: center; padding: var(--space-2) var(--space-4); background: var(--color-primary); color: #fff; border-radius: var(--radius-md); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); text-decoration: none; transition: background var(--transition-fast); }
@@ -26,6 +48,13 @@
 
 .spinner { width: 28px; height: 28px; border: 3px solid var(--color-border); border-top-color: var(--color-primary); border-radius: var(--radius-full); animation: spin 0.7s linear infinite; margin: var(--space-12) auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.enabledBadge { display: inline-block; padding: 2px 8px; background: var(--color-success-light, #d1fae5); color: var(--color-success, #059669); border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
+.disabledBadge { display: inline-block; padding: 2px 8px; background: var(--color-bg-secondary); color: var(--color-text-secondary); border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
+
+.toggleBtn { padding: var(--space-1) var(--space-3); background: transparent; color: var(--color-text-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: var(--font-size-xs); transition: background var(--transition-fast); }
+.toggleBtn:hover:not(:disabled) { background: var(--color-bg-secondary); }
+.toggleBtn:disabled { opacity: 0.5; }
 
 
 /* ===== Mobile styles ===== */

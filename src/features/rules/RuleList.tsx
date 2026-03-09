@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getRules, deleteRule } from '@/services/firestore/rules';
+import toast from 'react-hot-toast';
+import { getRules, deleteRule, setRuleEnabled } from '@/services/firestore/rules';
 import { getEmailTemplates } from '@/services/firestore/templates';
 import { getStaff } from '@/services/firestore/staff';
 import { getGroupTasks } from '@/services/firestore/tasks';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import type { Rule } from '@/types/rule';
 import type { EmailTemplate } from '@/types/template';
 import type { Staff } from '@/types/staff';
@@ -18,6 +20,9 @@ export function RuleList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     Promise.all([getRules(), getEmailTemplates(), getStaff(), getGroupTasks()])
@@ -35,19 +40,37 @@ export function RuleList() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this rule?')) return;
     setDeletingId(id);
     try {
       await deleteRule(id);
       setRules((prev) => prev.filter((r) => r.id !== id));
+      toast.success('Rule deleted');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      const msg = err instanceof Error ? err.message : 'Delete failed';
+      toast.error(msg);
+      setError(msg);
     } finally {
       setDeletingId(null);
     }
   }
 
+  async function handleToggleEnabled(id: string, current: boolean) {
+    setTogglingId(id);
+    try {
+      await setRuleEnabled(id, !current);
+      setRules((prev) => prev.map((r) => r.id === id ? { ...r, isEnabled: !current } : r));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Toggle failed');
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   if (loading) return <div className={styles.page}><div className={styles.spinner} /></div>;
+
+  const filteredRules = search.trim()
+    ? rules.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()))
+    : rules;
 
   return (
     <div className={styles.page}>
@@ -57,6 +80,17 @@ export function RuleList() {
       </header>
 
       {error && <p className={styles.errorBanner}>{error}</p>}
+
+      <div className={styles.searchBar}>
+        <input
+          type="search"
+          className={styles.searchInput}
+          placeholder="Search rules by name…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search rules"
+        />
+      </div>
 
       {rules.length === 0 ? (
         <div className={styles.empty}>
@@ -74,11 +108,12 @@ export function RuleList() {
                 <th>Date Field</th>
                 <th>Offset</th>
                 <th>Template</th>
+                <th>Enabled</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {rules.map((rule) => {
+              {filteredRules.map((rule) => {
                 const tmpl = templates.find((t) => t.id === rule.templateId);
                 const offsetLabel = `${rule.offset >= 0 ? '+' : ''}${rule.offset} ${rule.unit}(s)`;
                 return (
@@ -93,12 +128,26 @@ export function RuleList() {
                     <td className={styles.muted}>{rule.dateField}</td>
                     <td className={styles.muted}>{offsetLabel}</td>
                     <td className={styles.muted}>{tmpl?.subject ?? '—'}</td>
+                    <td>
+                      <span className={(rule.isEnabled ?? true) ? styles.enabledBadge : styles.disabledBadge}>
+                        {(rule.isEnabled ?? true) ? 'Yes' : 'No'}
+                      </span>
+                    </td>
                     <td className={styles.actions}>
-                      <Link to={`/rules/${rule.id}/edit`} className={styles.editBtn}>Edit</Link>
+                      <Link to={`/rules/${rule.id}/edit`} className={styles.editBtn} aria-label={`Edit rule ${rule.name}`}>Edit</Link>
+                      <button
+                        className={styles.toggleBtn}
+                        onClick={() => handleToggleEnabled(rule.id, rule.isEnabled ?? true)}
+                        disabled={togglingId === rule.id}
+                        aria-label={`${(rule.isEnabled ?? true) ? 'Disable' : 'Enable'} rule ${rule.name}`}
+                      >
+                        {togglingId === rule.id ? '…' : (rule.isEnabled ?? true) ? 'Disable' : 'Enable'}
+                      </button>
                       <button
                         className={styles.deleteBtn}
-                        onClick={() => handleDelete(rule.id)}
+                        onClick={() => setConfirmDeleteId(rule.id)}
                         disabled={deletingId === rule.id}
+                        aria-label={`Delete rule ${rule.name}`}
                       >
                         {deletingId === rule.id ? '…' : 'Delete'}
                       </button>
@@ -110,6 +159,14 @@ export function RuleList() {
           </table>
         </div>
       )}
+      <ConfirmModal
+        open={confirmDeleteId !== null}
+        title="Delete Rule"
+        message="Are you sure you want to delete this rule? Pending emails generated by this rule will remain in the queue."
+        confirmLabel="Delete"
+        onConfirm={() => { const id = confirmDeleteId!; setConfirmDeleteId(null); handleDelete(id); }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

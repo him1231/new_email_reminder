@@ -9,10 +9,11 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
     }
 
-    // admins collection: readable by any authenticated user (needed for the
-    // allowlist check in the client AuthGuard), but only writable by existing admins.
+    // admins collection: each authenticated user may only read their own document
+    // (needed for the allowlist check in the client AuthGuard). This prevents any
+    // Google-authenticated user from enumerating all admin email addresses.
     match /admins/{email} {
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && request.auth.token.email == email;
       allow write: if isAdmin();
     }
 

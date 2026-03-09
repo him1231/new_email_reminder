@@ -54,6 +54,7 @@ function getMockRule(overrides: Partial<Rule> = {}): Rule {
     offset: 0,
     unit: 'day',
     templateId: 'tmpl-1',
+    isEnabled: true,
     createdAt: makeTimestamp('2025-01-01'),
     updatedAt: makeTimestamp('2025-01-01'),
     ...overrides,
@@ -225,5 +226,67 @@ describe('evaluateRules', () => {
       today,
     });
     expect(result).toHaveLength(0);
+  });
+
+  it('skips rules with isEnabled === false', () => {
+    const today = new Date('2025-03-01T10:00:00Z');
+    const result = evaluateRules({
+      rules: [getMockRule({ offset: 0, isEnabled: false })],
+      staff: [getMockStaff()],
+      tasks: [],
+      templates: [getMockTemplate()],
+      today,
+    });
+    expect(result).toHaveLength(0);
+  });
+
+  it('does not skip rules when isEnabled is true or undefined (legacy)', () => {
+    const today = new Date('2025-03-01T10:00:00Z');
+    const withUndefined = evaluateRules({
+      rules: [getMockRule({ offset: 0, isEnabled: undefined as unknown as boolean })],
+      staff: [getMockStaff()],
+      tasks: [],
+      templates: [getMockTemplate()],
+      today,
+    });
+    const withTrue = evaluateRules({
+      rules: [getMockRule({ offset: 0, isEnabled: true })],
+      staff: [getMockStaff()],
+      tasks: [],
+      templates: [getMockTemplate()],
+      today,
+    });
+    expect(withUndefined).toHaveLength(1);
+    expect(withTrue).toHaveLength(1);
+  });
+
+  it('skips staff and warns when dateField is unknown', () => {
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const today = new Date('2025-03-01T10:00:00Z');
+    const result = evaluateRules({
+      rules: [getMockRule({ offset: 0, dateField: 'unknownField' })],
+      staff: [getMockStaff()],
+      tasks: [],
+      templates: [getMockTemplate()],
+      today,
+    });
+    expect(result).toHaveLength(0);
+    expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Unknown staff date field "unknownField"'));
+    consoleWarnSpy.mockRestore();
+  });
+
+  it('does NOT include days_until_due in the generated entry (computed at send time)', () => {
+    const today = new Date('2025-03-01T10:00:00Z');
+    const result = evaluateRules({
+      rules: [getMockRule({ offset: 0 })],
+      staff: [getMockStaff()],
+      tasks: [],
+      templates: [getMockTemplate()],
+      today,
+    });
+    expect(result).toHaveLength(1);
+    const { entry } = result[0];
+    // days_until_due should NOT be baked in at rule evaluation time
+    expect(entry.content).not.toContain('days_until_due');
   });
 });

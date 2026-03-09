@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
@@ -12,6 +13,7 @@ import type { EmailTemplate } from '@/types/template';
 import type { Staff } from '@/types/staff';
 import type { GroupTask, OffsetUnit } from '@/types/task';
 import { STAFF_DATE_FIELDS } from '@/types/task';
+import { VALID_PLACEHOLDER_KEYS } from '@/utils/placeholders';
 import styles from './RuleForm.module.css';
 
 interface FormValues {
@@ -24,6 +26,7 @@ interface FormValues {
   templateId: string;
   cc: string;
   bcc: string;
+  isEnabled: boolean;
 }
 
 const UNIT_OPTIONS: { value: OffsetUnit; label: string }[] = [
@@ -43,8 +46,15 @@ const schema = Yup.object({
   offset: Yup.number().typeError('Must be a number').required('Offset is required'),
   unit: Yup.string().oneOf(['day', 'week', 'month', 'year']).required(),
   templateId: Yup.string().required('Template is required'),
-  cc: Yup.string(),
-  bcc: Yup.string(),
+  cc: Yup.string().test('valid-emails', 'CC contains an invalid email address', (value) => {
+    if (!value?.trim()) return true;
+    return value.split(',').map((e) => e.trim()).every((e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  }),
+  bcc: Yup.string().test('valid-emails', 'BCC contains an invalid email address', (value) => {
+    if (!value?.trim()) return true;
+    return value.split(',').map((e) => e.trim()).every((e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  }),
+  isEnabled: Yup.boolean().required(),
 });
 
 export function RuleForm() {
@@ -65,6 +75,7 @@ export function RuleForm() {
     templateId: '',
     cc: '',
     bcc: '',
+    isEnabled: true,
   });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,6 +100,7 @@ export function RuleForm() {
             templateId: r.templateId,
             cc: r.cc ?? '',
             bcc: r.bcc ?? '',
+            isEnabled: r.isEnabled ?? true,
           });
         }),
       );
@@ -112,6 +124,7 @@ export function RuleForm() {
       templateId: values.templateId,
       cc: values.cc.trim() || undefined,
       bcc: values.bcc.trim() || undefined,
+      isEnabled: values.isEnabled,
     };
     try {
       if (isEdit && id) {
@@ -120,8 +133,11 @@ export function RuleForm() {
         await createRule(payload);
       }
       navigate('/rules');
+      toast.success(isEdit ? 'Rule updated' : 'Rule created');
     } catch (err: unknown) {
-      setFieldError('name', err instanceof Error ? err.message : 'Save failed');
+      const msg = err instanceof Error ? err.message : 'Save failed';
+      toast.error(msg);
+      setFieldError('name', msg);
     }
   }
 
@@ -145,6 +161,12 @@ export function RuleForm() {
           const dateFieldOptions = (triggerIsStaff ? STAFF_DATE_FIELDS : TASK_DATE_FIELDS).map(
             (f) => ({ value: f, label: f }),
           );
+          const selectedTemplate = templates.find((t) => t.id === values.templateId);
+          const unknownPlaceholders = selectedTemplate
+            ? [...(selectedTemplate.subject + ' ' + selectedTemplate.content).matchAll(/\{\{(\w+)\}\}/g)]
+                .map((m) => m[1])
+                .filter((key, i, arr) => arr.indexOf(key) === i && !VALID_PLACEHOLDER_KEYS.has(key))
+            : [];
 
           return (
             <Form className={styles.form} noValidate>
@@ -188,17 +210,19 @@ export function RuleForm() {
               </div>
 
               <div className={styles.row}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Date Field *</label>
-                  <Select
-                    inputId="dateField"
-                    options={dateFieldOptions}
-                    value={dateFieldOptions.find((o) => o.value === values.dateField) ?? null}
-                    onChange={(opt) => setFieldValue('dateField', opt?.value ?? '')}
-                    placeholder="Select field…"
-                  />
-                  {touched.dateField && errors.dateField && <p className={styles.fieldError}>{errors.dateField}</p>}
-                </div>
+                {triggerIsStaff && (
+                  <div className={styles.field}>
+                    <label className={styles.label}>Date Field *</label>
+                    <Select
+                      inputId="dateField"
+                      options={dateFieldOptions}
+                      value={dateFieldOptions.find((o) => o.value === values.dateField) ?? null}
+                      onChange={(opt) => setFieldValue('dateField', opt?.value ?? '')}
+                      placeholder="Select field…"
+                    />
+                    {touched.dateField && errors.dateField && <p className={styles.fieldError}>{errors.dateField}</p>}
+                  </div>
+                )}
 
                 <div className={styles.field}>
                   <label htmlFor="offset" className={styles.label}>Offset (negative = before)</label>
@@ -227,17 +251,31 @@ export function RuleForm() {
                   placeholder="Select template…"
                 />
                 {touched.templateId && errors.templateId && <p className={styles.fieldError}>{errors.templateId}</p>}
+                {unknownPlaceholders.length > 0 && (
+                  <p className={styles.placeholderWarning}>
+                    ⚠️ Unknown placeholder(s): {unknownPlaceholders.map((k) => `{{${k}}}`).join(', ')}. These will not be replaced at send time.
+                  </p>
+                )}
               </div>
 
               <div className={styles.row}>
                 <div className={styles.field}>
                   <label htmlFor="cc" className={styles.label}>CC (comma-separated emails)</label>
                   <Field id="cc" name="cc" className={styles.input} placeholder="cc@example.com, ..." />
+                  {touched.cc && errors.cc && <p className={styles.fieldError}>{errors.cc}</p>}
                 </div>
                 <div className={styles.field}>
-                  <label htmlFor="bcc" className={styles.label}>BCC</label>
+                  <label htmlFor="bcc" className={styles.label}>BCC (comma-separated emails)</label>
                   <Field id="bcc" name="bcc" className={styles.input} placeholder="bcc@example.com, ..." />
+                  {touched.bcc && errors.bcc && <p className={styles.fieldError}>{errors.bcc}</p>}
                 </div>
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <Field type="checkbox" name="isEnabled" />
+                  {' '}Enable this rule (disabled rules are skipped during email generation)
+                </label>
               </div>
 
               <div className={styles.formActions}>

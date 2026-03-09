@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
@@ -118,8 +119,11 @@ export function TaskForm() {
         await createGroupTask(payload);
       }
       navigate('/tasks');
+      toast.success(isEdit ? 'Task updated' : 'Task created');
     } catch (err: unknown) {
-      setFieldError('name', err instanceof Error ? err.message : 'Save failed');
+      const msg = err instanceof Error ? err.message : 'Save failed';
+      toast.error(msg);
+      setFieldError('name', msg);
     }
   }
 

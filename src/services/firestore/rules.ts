@@ -42,3 +42,7 @@ export async function updateRule(id: string, values: RuleFormValues): Promise<vo
 export async function deleteRule(id: string): Promise<void> {
   await deleteDoc(doc(db, COL, id));
 }
+
+export async function setRuleEnabled(id: string, enabled: boolean): Promise<void> {
+  await updateDoc(doc(db, COL, id), { isEnabled: enabled, updatedAt: serverTimestamp() });
+}
